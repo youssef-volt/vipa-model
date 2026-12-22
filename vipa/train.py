@@ -174,10 +174,17 @@ def train(args):
     torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "cfg": cfg,
                 "step": args.max_steps, "best_val": best_val, "preset": args.preset},
                ckpt_path)
+    best_path = os.path.join(args.out_dir, "best.pt")
+    if not os.path.exists(best_path):
+        # short runs never reach an eval interval; always leave a sampleable checkpoint
+        torch.save({"model": model.state_dict(), "cfg": cfg, "step": args.max_steps,
+                    "best_val": best_val if math.isfinite(best_val) else None,
+                    "preset": args.preset}, best_path)
     summary = dict(preset=args.preset, params=n_params,
                    non_embedding_params=model.num_params(True),
                    steps=args.max_steps, tokens_seen=tok_seen,
-                   train_tokens=int(len(train_ds.data)), val_loss=best_val,
+                   train_tokens=int(len(train_ds.data)),
+                   val_loss=best_val if math.isfinite(best_val) else None,
                    device=device, amp=amp)
     with open(os.path.join(args.out_dir, "summary.json"), "w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2)

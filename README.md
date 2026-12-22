@@ -50,7 +50,7 @@ vipa-ai/
 2. في خلية واحدة:
 
 ```python
-!git clone https://github.com/youssef-volt/vipa-ai.git
+!git clone https://github.com/youssef-volt/vipa-model.git
 %cd vipa-ai
 !pip install -q torch
 !python run_all.py --preset small

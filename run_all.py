@@ -79,6 +79,8 @@ def main(argv=None):
     p.add_argument("--out-dir", default=os.path.join(ROOT, "runs/vipa"))
     p.add_argument("--micro-batch", type=int, default=0)
     p.add_argument("--grad-accum", type=int, default=0)
+    p.add_argument("--force-data", action="store_true",
+                   help="rebuild the corpus even if data/prepared/train.txt exists")
     args = p.parse_args(argv)
 
     if args.quick:
@@ -99,12 +101,20 @@ def main(argv=None):
         target = PRESET_TOKENS[args.preset]
         steps = max(100, int(target / (mb * ga * cfg["block_size"])))
 
+    last = os.path.join(args.out_dir, "last.pt")
+    resume = ["--resume"] if os.path.exists(last) else []
+    if resume:
+        print(f"[train] found {last}, resuming (this is how a dropped session continues)")
     sh([sys.executable, "-m", "vipa.train", "--preset", args.preset,
         "--data", PREP, "--out-dir", args.out_dir, "--max-steps", str(steps),
-        "--micro-batch", str(mb), "--grad-accum", str(ga)])
+        "--micro-batch", str(mb), "--grad-accum", str(ga),
+        "--save-interval", "200", "--eval-interval", "250",
+        "--log-interval", "10"] + resume)
 
-    sh([sys.executable, "-m", "vipa.sample", "--ckpt",
-        os.path.join(args.out_dir, "best.pt"),
+    ckpt = os.path.join(args.out_dir, "best.pt")
+    if not os.path.exists(ckpt):
+        ckpt = os.path.join(args.out_dir, "last.pt")
+    sh([sys.executable, "-m", "vipa.sample", "--ckpt", ckpt,
         "--tokenizer", os.path.join(PREP, "tokenizer.json"),
         "--prompt", "النهاردة", "--tokens", "80", "--samples", "2"])
 

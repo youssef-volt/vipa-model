@@ -45,7 +45,9 @@ def main(argv=None):
     if not os.path.exists(args.ckpt):
         raise SystemExit(f"no checkpoint at {args.ckpt}")
     model, tok, ck = load(args.ckpt, args.tokenizer, args.device)
-    print(f"# ckpt step={ck.get('step')} val_loss={ck.get('best_val'):.3f} "
+    bv = ck.get("best_val")
+    print(f"# ckpt step={ck.get('step')} "
+          f"val_loss={'n/a' if bv is None else f'{bv:.3f}'} "
           f"params={model.num_params()/1e6:.2f}M vocab={tok.vocab_size}")
     for i in range(args.samples):
         text = generate(model, tok, args.prompt, args.tokens, args.temperature,
