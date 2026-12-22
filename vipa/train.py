@@ -48,7 +48,10 @@ def pick_amp(device, requested="auto"):
     if device != "cuda" or requested == "off":
         return "off", None
     if requested == "auto":
-        requested = "bf16" if torch.cuda.is_bf16_supported() else "fp16"
+        # is_bf16_supported() reports True on Turing (T4, sm_75), which has no
+        # bf16 tensor cores and emulates every matmul: 16.8k tokens/s there
+        # against 70k on fp16 for the same model and batch.
+        requested = "bf16" if torch.cuda.get_device_capability()[0] >= 8 else "fp16"
     if requested == "bf16":
         return "bf16", None
     return "fp16", torch.amp.GradScaler("cuda")

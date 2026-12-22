@@ -35,6 +35,7 @@ WIKI = {
                 "arwiki-latest-pages-articles.xml.bz2"),
 }
 TATOEBA = "https://downloads.tatoeba.org/exports/per_language/arz/arz_sentences.tsv.bz2"
+UA = "VIPA-AI/0.1 (corpus builder; https://github.com/youssef-volt/vipa-model)"
 
 ARABIC = re.compile(r"[\u0600-\u06FF]")
 LATIN = re.compile(r"[A-Za-z]")
@@ -64,7 +65,8 @@ def download(url, path):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     log(f"downloading {url}")
     tmp = path + ".part"
-    with urllib.request.urlopen(url) as r, open(tmp, "wb") as f:
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req) as r, open(tmp, "wb") as f:
         total = int(r.headers.get("Content-Length") or 0)
         got = 0
         while True:
