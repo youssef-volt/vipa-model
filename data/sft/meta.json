@@ -3,7 +3,7 @@
   "licence": "apache-2.0",
   "url": "https://huggingface.co/datasets/CohereLabs/aya_dataset/resolve/main/data/train-00000-of-00001.parquet",
   "revision": "f9ea04583f02a8f86404ff6c58bf75fe637df8a2",
-  "built_at": "2026-12-22T23:01:53Z",
+  "built_at": "2026-12-22T23:36:31Z",
   "codes": [
     "arz",
     "arb"
@@ -13,19 +13,21 @@
     "arb": 3436
   },
   "val_pairs": {
-    "arz": 40,
-    "arb": 250
+    "arz": 38,
+    "arb": 204
   },
   "train_examples": 4726,
-  "val_examples": 290,
-  "train_scored_tokens": 457626,
-  "val_scored_tokens": 28588,
+  "val_examples": 242,
+  "train_scored_tokens": 452344,
+  "val_scored_tokens": 25406,
   "repeat": {
     "arz": 4,
     "arb": 1
   },
   "block_size": 512,
   "seed": 1337,
+  "val_prompt_overlap": 0,
+  "val_target_overlap": 0,
   "template": {
     "user": "المستخدم: ",
     "assistant": "\nالمساعد: ",

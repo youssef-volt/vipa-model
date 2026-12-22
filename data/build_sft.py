@@ -159,14 +159,63 @@ def load_pairs(parquet_path, codes):
     return keep, dropped
 
 
+HARAKAT = re.compile(r"[\u064b-\u0652]")
+NONWORD = re.compile(r"[^\w\u0600-\u06FF]+")
+
+
+def norm_key(text):
+    """Compare prompts and answers the way a person would: no harakat, no punctuation."""
+    text = unicodedata.normalize("NFKC", text)
+    text = HARAKAT.sub("", text)
+    text = NONWORD.sub(" ", text)
+    return " ".join(text.split()).lower()
+
+
 def split(keep):
-    """Deterministic split: sort by hash, take the first N as validation."""
-    train, val = {c: [] for c in keep}, {c: [] for c in keep}
+    """Split by prompt, not by row.
+
+    Aya often carries the same question twice (an `original-annotations` row and
+    a `re-annotations` row with a slightly different answer). Splitting rows
+    individually put those twins on both sides of the split, and the first run on
+    the T4 showed exactly what that does: a validation loss of 0.04, which is not
+    generalisation, it is the answer being in the training set. So every row that
+    shares a normalised prompt goes to the same side, and a validation answer
+    that appears word for word in training is dropped.
+    """
+    train, val = {}, {}
     for code, rows in keep.items():
-        rows = sorted(rows, key=lambda r: r["h"])
-        n = min(VAL_COUNT.get(code, 100), max(0, len(rows) // 10))
-        val[code], train[code] = rows[:n], rows[n:]
+        groups = {}
+        for r in rows:
+            groups.setdefault(norm_key(r["prompt"]), []).append(r)
+        keys = sorted(groups, key=lambda k: hashlib.blake2b(k.encode(),
+                                                            digest_size=8).digest())
+        want = min(VAL_COUNT.get(code, 100), max(0, len(rows) // 10))
+        v, t, count = [], [], 0
+        for k in keys:
+            if count < want:
+                v.extend(groups[k])
+                count += len(groups[k])
+            else:
+                t.extend(groups[k])
+        train[code], val[code] = t, v
+
+    train_targets = {norm_key(r["target"]) for rows in train.values() for r in rows}
+    for code in val:
+        kept = [r for r in val[code] if norm_key(r["target"]) not in train_targets]
+        if len(kept) != len(val[code]):
+            log(f"{code}: dropped {len(val[code]) - len(kept)} val rows whose answer "
+                f"also appears in train")
+        val[code] = kept
     return train, val
+
+
+def overlap(train, val):
+    """How much of the validation set is also in training. Must be zero."""
+    tp = {norm_key(r["prompt"]) for rows in train.values() for r in rows}
+    tt = {norm_key(r["target"]) for rows in train.values() for r in rows}
+    vp = sum(1 for rows in val.values() for r in rows if norm_key(r["prompt"]) in tp)
+    vt = sum(1 for rows in val.values() for r in rows if norm_key(r["target"]) in tt)
+    return vp, vt
 
 
 def render(rows, tok, block_size, repeat, rng, label):
@@ -257,6 +306,11 @@ def main(argv=None):
     log(f"dropped: {dropped}")
 
     train, val = split(keep)
+    vp, vt = overlap(train, val)
+    log(f"val leakage check: {vp} prompts and {vt} answers of the val set also "
+        f"appear in train")
+    if vp or vt:
+        raise SystemExit("refusing to build: the validation set is in the training set")
     rng = np.random.default_rng(args.seed)
 
     t_tok, t_lbl, n_train, scored_train = render(
@@ -280,6 +334,7 @@ def main(argv=None):
         train_examples=n_train, val_examples=n_val,
         train_scored_tokens=scored_train, val_scored_tokens=scored_val,
         repeat=DEFAULT_REPEAT, block_size=args.block_size, seed=args.seed,
+        val_prompt_overlap=vp, val_target_overlap=vt,
         template=dict(user=chatfmt.USER, assistant=chatfmt.ASSIST, end=chatfmt.END),
         dropped=dropped,
         note=("Prompts and answers are human-written Aya annotations; no text here "
