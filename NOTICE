@@ -14,3 +14,9 @@ This project trains on text from:
 
 Any model trained with this pipeline inherits the share-alike obligation of the
 Wikipedia text: redistribute it under CC BY-SA and credit the sources above.
+
+3. Aya Dataset (instruction tuning, stage 2)
+   Licence: Apache-2.0
+   https://huggingface.co/datasets/CohereLabs/aya_dataset
+   Human-written prompts and answers, used for the Egyptian (arz) and Modern
+   Standard (arb) Arabic instruction-tuning stage. See data/sft-sources.md.
