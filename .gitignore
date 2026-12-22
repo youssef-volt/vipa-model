@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+data/raw/
+data/prepared/*.txt
+data/prepared/*.bin
+data/prepared/*.json
+runs/
+*.pt
+.ipynb_checkpoints/

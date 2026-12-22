@@ -1,0 +1,16 @@
+VIPA AI - training data attribution
+
+This project trains on text from:
+
+1. Egyptian Arabic Wikipedia (arz.wikipedia.org)
+   Licence: Creative Commons Attribution-ShareAlike 4.0 International
+   https://creativecommons.org/licenses/by-sa/4.0/
+   Source dump: https://dumps.wikimedia.org/arzwiki/
+
+2. Tatoeba - Egyptian Arabic sentences
+   Licence: Creative Commons Attribution 2.0 France
+   https://creativecommons.org/licenses/by/2.0/fr/
+   Source: https://tatoeba.org/
+
+Any model trained with this pipeline inherits the share-alike obligation of the
+Wikipedia text: redistribute it under CC BY-SA and credit the sources above.
