@@ -32,7 +32,18 @@ from .train import get_device, lr_at, pick_amp
 
 
 class SFTWindows:
-    """Fixed windows of (token ids, labels) built by data/build_sft.py."""
+    """Fixed windows of (token ids, labels) built by data/build_sft.py.
+
+    The label file is aligned to its own window: lbl[i] is the score for the
+    token AT i. The model predicts the next token, so the batch labels are
+    lbl[o+1 : o+T+1] - the same one-token shift the base trainer uses in
+    vipa/data.py (y = data[i+1:i+1+T]).
+
+    This shift is the whole ballgame: without it the model is asked to predict
+    the token it was just handed, which it learns perfectly (loss 0.015) and
+    which produces a model that copies its input - at sampling time, an endless
+    run of the last prompt token.
+    """
 
     def __init__(self, data_dir, split, block_size, device="cpu"):
         tok_path = os.path.join(data_dir, f"{split}.tok")
@@ -52,6 +63,18 @@ class SFTWindows:
     def __len__(self):
         return self.n
 
+    def _labels(self, offset):
+        """Targets for the window starting at `offset`: the next-token labels."""
+        start = offset + 1
+        end = start + self.block_size
+        if end <= len(self.lbl):
+            return np.asarray(self.lbl[start:end], dtype=np.int64)
+        y = np.full(self.block_size, -1, dtype=np.int64)
+        have = max(0, len(self.lbl) - start)
+        if have:
+            y[:have] = np.asarray(self.lbl[start:], dtype=np.int64)
+        return y
+
     def get_batch(self, batch_size, generator=None):
         ix = torch.randint(self.n, (batch_size,), generator=generator)
         xs, ys = [], []
@@ -59,8 +82,7 @@ class SFTWindows:
             o = i * self.block_size
             xs.append(torch.from_numpy(
                 np.asarray(self.tok[o:o + self.block_size], dtype=np.int64)))
-            ys.append(torch.from_numpy(
-                np.asarray(self.lbl[o:o + self.block_size], dtype=np.int64)))
+            ys.append(torch.from_numpy(self._labels(o)))
         x, y = torch.stack(xs), torch.stack(ys)
         if self.device.startswith("cuda"):
             x = x.pin_memory().to(self.device, non_blocking=True)
@@ -126,6 +148,15 @@ def train(args):
                 evaluate(model, lm_val, args, amp, device, args.eval_iters), 4)
         print("EVAL-ONLY " + json.dumps(out), flush=True)
         return out
+
+    # A quick alignment check before spending GPU time: the model must be asked
+    # for the token AFTER each input position. If the shift is wrong the loss
+    # collapses to near zero and the model only learns to copy its input.
+    xb, yb = sft_train.get_batch(4, generator=torch.Generator().manual_seed(0))
+    if not (yb >= 0).any():
+        raise SystemExit("the batch has no scored targets - the label shift is wrong")
+    print(f"label check: window[0] last input token {int(xb[0, -1])}, "
+          f"first scored target {int(yb[0][(yb[0] >= 0)][0])}", flush=True)
 
     decay = [p for n, p in model.named_parameters() if p.dim() >= 2]
     no_decay = [p for n, p in model.named_parameters() if p.dim() < 2]

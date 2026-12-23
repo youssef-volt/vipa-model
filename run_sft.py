@@ -14,6 +14,7 @@ What it does, in order, skipping any stage whose output already exists:
   6. run the fixed Egyptian prompts on both checkpoints, side by side
 """
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -84,9 +85,18 @@ def main(argv=None):
     best = os.path.join(args.out_dir, "best.pt")
     if not os.path.exists(best):
         best = os.path.join(args.out_dir, "last.pt")
+    out = os.path.join(args.out_dir, "samples_compare.json")
     sh([sys.executable, "-m", "vipa.chat", "--base", args.base, "--ckpt", best,
         "--tokenizer", tok_path, "--prompts-file", "eval/arz_prompts.txt",
-        "--tokens", "120", "--out", os.path.join(args.out_dir, "samples_compare.json")])
+        "--tokens", "120", "--out", out])
+
+    with open(out, encoding="utf-8") as f:
+        rows = json.load(f)["rows"]
+    empty = sum(1 for r in rows if any(not a.strip() for a in r["tuned"]))
+    if empty:
+        raise SystemExit(f"{empty}/{len(rows)} answers came back empty - the model is "
+                         f"copying its input, so the label shift is wrong")
+    print(f"samples ok: {len(rows)} prompts, none empty")
 
 
 if __name__ == "__main__":

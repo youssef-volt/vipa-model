@@ -109,6 +109,9 @@ def main(argv=None):
                                args.top_k, args.top_p, args.device, args.seed + i)
                         for i in range(args.samples)]
         rows.append(row)
+        if any(not a.strip() for a in row["tuned"]):
+            print("WARNING: empty answer - the model is copying its input; check "
+                  "the label shift in vipa/sft.py")
         print(f"\n--- {prompt}")
         for i in range(args.samples):
             if base is not None:
