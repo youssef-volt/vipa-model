@@ -34,7 +34,7 @@ def load(ckpt_path, tokenizer_path, device="cpu"):
 
 @torch.no_grad()
 def answer(model, tok, prompt, max_new_tokens=120, temperature=0.8, top_k=40,
-           top_p=0.95, device="cpu", seed=None):
+           top_p=0.95, device="cpu", seed=None, rep_penalty=1.0):
     """Sample an answer to one prompt and stop when the next user turn starts."""
     if seed is not None:
         torch.manual_seed(seed)
@@ -45,6 +45,12 @@ def answer(model, tok, prompt, max_new_tokens=120, temperature=0.8, top_k=40,
         ctx = idx[:, -model.cfg["block_size"]:]
         logits, _ = model(ctx)
         logits = logits[:, -1, :].float() / max(temperature, 1e-6)
+        if rep_penalty and rep_penalty != 1.0 and out:
+            # a 17M model falls into "أتمنى أجاوبك على السؤال ده" loops without
+            # this; it is a sampling fix, not a change to the model
+            seen = torch.tensor(sorted(set(out)), dtype=torch.long, device=logits.device)
+            vals = logits[:, seen]
+            logits[:, seen] = torch.where(vals > 0, vals / rep_penalty, vals * rep_penalty)
         if top_k:
             v, _ = torch.topk(logits, min(top_k, logits.size(-1)))
             logits[logits < v[:, [-1]]] = -float("inf")
@@ -80,6 +86,8 @@ def main(argv=None):
     p.add_argument("--top-k", type=int, default=40)
     p.add_argument("--top-p", type=float, default=0.95)
     p.add_argument("--samples", type=int, default=1)
+    p.add_argument("--rep-penalty", type=float, default=1.15,
+                   help="repeat penalty over tokens already generated (1.0 = off)")
     p.add_argument("--device", default="cpu")
     p.add_argument("--seed", type=int, default=7)
     p.add_argument("--out", default="")
@@ -103,10 +111,12 @@ def main(argv=None):
         row = {"prompt": prompt}
         if base is not None:
             row["base"] = [answer(base, tok, prompt, args.tokens, args.temperature,
-                                  args.top_k, args.top_p, args.device, args.seed + i)
+                                  args.top_k, args.top_p, args.device, args.seed + i,
+                                  args.rep_penalty)
                            for i in range(args.samples)]
         row["tuned"] = [answer(tuned, tok, prompt, args.tokens, args.temperature,
-                               args.top_k, args.top_p, args.device, args.seed + i)
+                               args.top_k, args.top_p, args.device, args.seed + i,
+                               args.rep_penalty)
                         for i in range(args.samples)]
         rows.append(row)
         if any(not a.strip() for a in row["tuned"]):
@@ -124,7 +134,7 @@ def main(argv=None):
             json.dump({"ckpt": args.ckpt, "base": args.base or None,
                        "decoding": dict(temperature=args.temperature, top_k=args.top_k,
                                         top_p=args.top_p, tokens=args.tokens,
-                                        seed=args.seed),
+                                        seed=args.seed, rep_penalty=args.rep_penalty),
                        "rows": rows}, f, indent=2, ensure_ascii=False)
         print(f"\nwrote {args.out}")
 
