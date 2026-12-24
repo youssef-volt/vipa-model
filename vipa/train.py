@@ -20,8 +20,11 @@ PRESETS = {
     "tiny":   dict(n_layer=4, n_head=4, n_embd=128, block_size=256,  vocab_size=4096),
     "small":  dict(n_layer=6, n_head=6, n_embd=384, block_size=512,  vocab_size=16384),
     "medium": dict(n_layer=8, n_head=8, n_embd=512, block_size=1024, vocab_size=16384),
+    "large":  dict(n_layer=10, n_head=10, n_embd=640, block_size=1024, vocab_size=16384),
+    "xl":     dict(n_layer=18, n_head=12, n_embd=768, block_size=1024, vocab_size=16384),
 }
-PRESET_TOKENS = {"tiny": 2_000_000, "small": 320_000_000, "medium": 700_000_000}
+PRESET_TOKENS = {"tiny": 2_000_000, "small": 320_000_000, "medium": 700_000_000,
+                 "large": 1_200_000_000, "xl": 1_400_000_000}
 
 
 def lr_at(step, args):
