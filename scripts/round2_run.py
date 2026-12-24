@@ -273,6 +273,9 @@ def stage_samples(args):
 
 
 def stage_upload(args):
+    if not _token():
+        log("no GH_TOKEN - nothing uploaded")
+        return
     rel = release_id()
     for p in UPLOAD_FILES + [f"{BASE}/last.pt", "runs/round2_plan.json"]:
         if os.path.exists(p):
